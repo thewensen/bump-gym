@@ -95,6 +95,8 @@ input{font:inherit;-webkit-user-select:text;user-select:text}
   background:linear-gradient(160deg,#2b2433,#1b1720);color:#fff;transform:translateY(100%);
   transition:transform .4s cubic-bezier(.2,.8,.2,1);padding:calc(var(--safe-t) + 20px) 24px calc(var(--safe-b) + 30px)}
 #rest.in{transform:none}
+#rest.hold{background:linear-gradient(160deg,var(--rose),#c25a52)}
+#rest.ready{background:linear-gradient(160deg,var(--lav),#6a5fc0)}
 #rest.go{background:linear-gradient(160deg,var(--sage),#3f8a66)}
 #rest .lbl{font-size:15px;opacity:.7;text-transform:uppercase;letter-spacing:1.5px;font-weight:600}
 #rest .big{position:relative;width:260px;height:260px;margin:30px 0}
@@ -177,7 +179,7 @@ input{font:inherit;-webkit-user-select:text;user-select:text}
 <script>
 /* ================= data ================= */
 const DEFAULTS = {
-  version: 4, sets: 4, rest: 30, sound: true, vibrate: true,
+  version: 5, sets: 4, rest: 30, sound: true, vibrate: true,
   routines: {
     upper: { name: "Upper body", emoji: "💪", exercises: [
       { name: "Lat pulldown" },
@@ -191,8 +193,8 @@ const DEFAULTS = {
       { name: "Smith machine squat", note: "10 kg" },
       { name: "Cable Romanian deadlift", note: "Hold the cable at waist height, hinge at the hips" },
       { name: "Single-leg RDL", note: "Hold the wall for balance" },
-      { name: "Isometric sumo squat hold" },
-      { name: "Isometric lunge hold", note: "Split squat hold" }
+      { name: "Isometric sumo squat hold", note: "Hold 10–15 s", hold: 15 },
+      { name: "Isometric lunge hold", note: "Split squat hold · 10–15 s", hold: 15 }
     ]}
   }
 };
@@ -307,7 +309,7 @@ function renderWorkout(){
       <h2>${esc(ex.name)}</h2>
       ${ex.note?`<div class="note">${esc(ex.note)}</div>`:""}
       <div class="dots">${Array.from({length:cfg.sets},(_,s)=>`<button class="dot ${d[s]?"done":""} ${s===f?"cur":""}" data-s="${s}" aria-label="Set ${s+1}">${d[s]?"✓":s+1}</button>`).join("")}</div>
-      ${f<cfg.sets?`<button class="cta" id="w-do">Complete set ${f+1}</button>`
+      ${f<cfg.sets?`<button class="cta" id="w-do">${ex.hold?`Start ${ex.hold}s hold · set ${f+1}`:`Complete set ${f+1}`}</button>`
                   :`<button class="cta sage" id="w-next">Next exercise →</button>`}
     </div>`;
   }
@@ -331,7 +333,8 @@ function renderWorkout(){
     hist=hist.filter(h=>!(h.key===key&&h.date===today())); save(K.hist,hist); focus=0; renderWorkout(); } };
   el.querySelectorAll(".row").forEach(b=>b.onclick=()=>{ focus=+b.dataset.i; renderWorkout(); el.scrollTo({top:0,behavior:"smooth"}); });
   if(finished){ $("w-finish").onclick=()=>closeWorkout(); return; }
-  $("w-do")?.addEventListener("click",()=>completeSet(firstOpen(p.done[focus]||[])));
+  $("w-do")?.addEventListener("click",()=>{ const s=firstOpen(p.done[focus]||[]), h=r.exercises[focus].hold;
+    if(h) startHold(h, s); else completeSet(s); });
   $("w-next")?.addEventListener("click",()=>{ focus=nextOpenEx(); renderWorkout(); });
   el.querySelectorAll(".dot").forEach(b=>b.onclick=()=>{
     const s=+b.dataset.s, d=p.done[focus]=p.done[focus]||[];
@@ -358,16 +361,25 @@ function completeSet(s){
 
 /* ================= rest timer ================= */
 const CIRC=741.4; let endAt=0, dur=0, tick=null, wake=null, closeT=null;
-function startRest(sec,next){
-  clearTimeout(closeT);
-  dur=sec; endAt=Date.now()+sec*1000;
-  $("r-next").innerHTML=next; $("r-lbl").textContent="Rest";
-  $("rest").classList.remove("go"); $("rest").classList.add("in");
-  $("r-skip").textContent="Skip";
+let onEnd=null;
+function runTimer({sec,label,next,cls="",skip="Skip",add=true,end=null}){
+  clearTimeout(closeT); unlockAudio();
+  dur=sec; endAt=Date.now()+sec*1000; onEnd=end;
+  $("r-next").innerHTML=next; $("r-lbl").textContent=label;
+  $("rest").className="in "+cls;
+  $("r-skip").textContent=skip; $("r-add").style.display=add?"":"none";
   clearInterval(tick); tick=setInterval(upd,100); upd(); reqWake();
 }
+function startRest(sec,next){ runTimer({sec,label:"Rest",next}); }
+function startHold(sec,s){
+  const name=esc(cfg.routines[wkey].exercises[focus].name), setLbl=`<b>${name}</b>Set ${s+1} of ${cfg.sets}`;
+  runTimer({sec:3,label:"Get in position",next:setLbl,cls:"ready",skip:"Start now",add:false,end:()=>{
+    if(cfg.sound&&actx) tone(actx.currentTime,660,.2); if(cfg.vibrate&&navigator.vibrate) navigator.vibrate(80);
+    runTimer({sec,label:"Hold",next:setLbl,cls:"hold",skip:"Done",add:false,end:()=>{ stopRest(true); completeSet(s); }});
+  }});
+}
 function stopRest(immediate){
-  clearInterval(tick); tick=null; clearTimeout(closeT);
+  clearInterval(tick); tick=null; clearTimeout(closeT); onEnd=null;
   $("rest").classList.remove("in");
   if(immediate) $("rest").classList.remove("go");
   relWake();
@@ -378,12 +390,13 @@ function upd(){
   $("r-arc").setAttribute("stroke-dashoffset", CIRC*(1-left/dur));
   if(left<=0){
     clearInterval(tick); tick=null;
+    if(onEnd){ const f=onEnd; onEnd=null; f(); return; }
     $("rest").classList.add("go"); $("r-lbl").textContent="Time's up"; $("r-num").textContent="Go!";
     $("r-skip").textContent="Let's go";
     chime(); closeT=setTimeout(()=>stopRest(),3000);
   }
 }
-$("r-skip").onclick=()=>stopRest();
+$("r-skip").onclick=()=>{ if(onEnd&&tick){ const f=onEnd; onEnd=null; clearInterval(tick); tick=null; f(); } else stopRest(); };
 $("r-add").onclick=()=>{ if(!tick) return; endAt+=15000; dur+=15; upd(); };
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&tick){ reqWake(); upd(); } });
 async function reqWake(){ try{ if("wakeLock" in navigator&&!wake){ wake=await navigator.wakeLock.request("screen"); wake.onrelease=()=>wake=null; } }catch{} }
