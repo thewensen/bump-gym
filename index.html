@@ -177,7 +177,7 @@ input{font:inherit;-webkit-user-select:text;user-select:text}
 <script>
 /* ================= data ================= */
 const DEFAULTS = {
-  sets: 4, rest: 30, sound: true, vibrate: true,
+  version: 3, sets: 4, rest: 30, sound: true, vibrate: true,
   routines: {
     upper: { name: "Upper body", emoji: "💪", exercises: [
       { name: "Lat pulldown" },
@@ -189,8 +189,8 @@ const DEFAULTS = {
     ]},
     lower: { name: "Lower body", emoji: "🍑", exercises: [
       { name: "Smith machine squat", note: "10 kg" },
-      { name: "Romanian deadlift", note: "Arms extended, knees slightly bent" },
-      { name: "Single-leg kickback", note: "Rear leg extension" },
+      { name: "Cable Romanian deadlift", note: "Hold the cable at waist height, hinge at the hips" },
+      { name: "Single-leg RDL", note: "Hold the wall for balance" },
       { name: "Sumo squat hold", note: "Isometric hold" },
       { name: "Split squat hold", note: "Isometric lunge hold" }
     ]}
@@ -200,6 +200,10 @@ const K = { cfg:"bumpgym2.config", prog:"bumpgym2.progress", hist:"bumpgym2.hist
 const load = (k,d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
 const save = (k,v) => localStorage.setItem(k, JSON.stringify(v));
 let cfg = Object.assign(structuredClone(DEFAULTS), load(K.cfg, {}));
+if ((cfg.version||0) < DEFAULTS.version) {   // new built-in exercise lists: replace old ones, keep other settings
+  cfg.routines = structuredClone(DEFAULTS.routines); cfg.version = DEFAULTS.version;
+  localStorage.setItem(K.cfg, JSON.stringify(cfg)); localStorage.removeItem(K.prog);
+}
 let prog = load(K.prog, {});
 let hist = load(K.hist, []);
 const $ = id => document.getElementById(id);
