@@ -179,7 +179,7 @@ input{font:inherit;-webkit-user-select:text;user-select:text}
 <script>
 /* ================= data ================= */
 const DEFAULTS = {
-  version: 5, sets: 4, rest: 30, sound: true, vibrate: true,
+  version: 7, sets: 4, rest: 30, sound: true, vibrate: true,
   routines: {
     upper: { name: "Upper body", emoji: "💪", exercises: [
       { name: "Lat pulldown" },
@@ -194,7 +194,8 @@ const DEFAULTS = {
       { name: "Cable Romanian deadlift", note: "Hold the cable at waist height, hinge at the hips" },
       { name: "Single-leg RDL", note: "Hold the wall for balance" },
       { name: "Isometric sumo squat hold", note: "Hold 10–15 s", hold: 15 },
-      { name: "Isometric lunge hold", note: "Split squat hold · 10–15 s", hold: 15 }
+      { name: "Isometric lunge hold", note: "One leg at a time · 10–15 s each side", hold: 15, sides: true },
+      { name: "Calf raises", note: "Bodyweight" }
     ]}
   }
 };
@@ -309,7 +310,7 @@ function renderWorkout(){
       <h2>${esc(ex.name)}</h2>
       ${ex.note?`<div class="note">${esc(ex.note)}</div>`:""}
       <div class="dots">${Array.from({length:cfg.sets},(_,s)=>`<button class="dot ${d[s]?"done":""} ${s===f?"cur":""}" data-s="${s}" aria-label="Set ${s+1}">${d[s]?"✓":s+1}</button>`).join("")}</div>
-      ${f<cfg.sets?`<button class="cta" id="w-do">${ex.hold?`Start ${ex.hold}s hold · set ${f+1}`:`Complete set ${f+1}`}</button>`
+      ${f<cfg.sets?`<button class="cta" id="w-do">${ex.hold?`Start ${ex.hold}s hold${ex.sides?" · each leg":""} · set ${f+1}`:`Complete set ${f+1}`}</button>`
                   :`<button class="cta sage" id="w-next">Next exercise →</button>`}
     </div>`;
   }
@@ -372,11 +373,14 @@ function runTimer({sec,label,next,cls="",skip="Skip",add=true,end=null}){
 }
 function startRest(sec,next){ runTimer({sec,label:"Rest",next}); }
 function startHold(sec,s){
-  const name=esc(cfg.routines[wkey].exercises[focus].name), setLbl=`<b>${name}</b>Set ${s+1} of ${cfg.sets}`;
-  runTimer({sec:3,label:"Get in position",next:setLbl,cls:"ready",skip:"Start now",add:false,end:()=>{
-    if(cfg.sound&&actx) tone(actx.currentTime,660,.2); if(cfg.vibrate&&navigator.vibrate) navigator.vibrate(80);
-    runTimer({sec,label:"Hold",next:setLbl,cls:"hold",skip:"Done",add:false,end:()=>{ stopRest(true); completeSet(s); }});
-  }});
+  const ex=cfg.routines[wkey].exercises[focus], name=esc(ex.name), setLbl=`<b>${name}</b>Set ${s+1} of ${cfg.sets}`;
+  const beepGo=()=>{ if(cfg.sound&&actx) tone(actx.currentTime,660,.2); if(cfg.vibrate&&navigator.vibrate) navigator.vibrate(80); };
+  const finish=()=>{ stopRest(true); completeSet(s); };
+  const hold=(label,end)=>()=>{ beepGo(); runTimer({sec,label,next:setLbl,cls:"hold",skip:"Done",add:false,end}); };
+  const ready=(label,secs,end)=>runTimer({sec:secs,label,next:setLbl,cls:"ready",skip:"Start now",add:false,end});
+  if(!ex.sides) return ready("Get in position",3,hold("Hold",finish));
+  ready("Get in position · left leg",3,hold("Hold · left leg",()=>{ chime();
+    ready("Switch to right leg",5,hold("Hold · right leg",finish)); }));
 }
 function stopRest(immediate){
   clearInterval(tick); tick=null; clearTimeout(closeT); onEnd=null;
