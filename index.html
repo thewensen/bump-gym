@@ -194,11 +194,12 @@ input{font:inherit;-webkit-user-select:text;user-select:text}
 </div>
 <div class="toast" id="toast"></div>
 <div id="wsheet"><div class="scrim" id="ws-scrim"></div><div class="panel">
-  <div class="grab"></div><h3 id="ws-title"></h3><div class="sub">Weight used</div>
+  <div class="grab"></div><h3 id="ws-title"></h3><div class="sub">Weight &amp; sets</div>
   <div class="wbig" id="ws-big"><button id="ws-minus">−</button>
     <div class="val"><input id="ws-val" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0"><span class="u">kg</span></div>
     <button id="ws-plus">+</button></div>
-  <div class="list" style="margin-bottom:16px"><div class="field">Bodyweight (BW)<button class="switch" id="ws-bw"></button></div></div>
+  <div class="list" style="margin-bottom:16px"><div class="field">Bodyweight (BW)<button class="switch" id="ws-bw"></button></div>
+    <div class="field">Sets<div class="stepper"><button id="ws-sm">−</button><span id="ws-sets">4</span><button id="ws-sp">+</button></div></div></div>
   <button class="cta" id="ws-save">Save</button>
 </div></div>
 
@@ -241,6 +242,7 @@ const DEFAULT_W = { "lower:Smith machine squat": 10, "lower:Calf raises": "BW",
   "lower:Isometric sumo squat hold": "BW", "lower:Isometric lunge hold": "BW" };
 let weights = Object.assign({}, DEFAULT_W, load(K.w, {}));
 const wKey = (rk,ex) => rk+":"+ex.name;
+K.s = "bumpgym2.sets"; let setsMap = load(K.s, {});
 const getW = (rk,ex) => weights[wKey(rk,ex)];
 const fmtW = w => w==="BW" ? "BW" : (w||w===0) && w!=="" ? `${+w} kg` : "";
 // tidy old notes that were really weights
@@ -258,10 +260,11 @@ function P(key){
   return p;
 }
 const exs = key => cfg.routines[key].exercises;
-const setsDone = (key,i) => (P(key).done[i]||[]).slice(0,cfg.sets).filter(Boolean).length;
+const NS = (key,i) => { const v=setsMap[wKey(key,exs(key)[i])]; return v>0?v:cfg.sets; };
+const setsDone = (key,i) => (P(key).done[i]||[]).slice(0,NS(key,i)).filter(Boolean).length;
 const totalDone = key => exs(key).reduce((n,_,i)=>n+setsDone(key,i),0);
-const total = key => exs(key).length * cfg.sets;
-const currentIdx = key => exs(key).findIndex((_,i)=>setsDone(key,i)<cfg.sets);
+const total = key => exs(key).reduce((n,_,i)=>n+NS(key,i),0);
+const currentIdx = key => exs(key).findIndex((_,i)=>setsDone(key,i)<NS(key,i));
 
 function ring(pct,size=58,stroke=6){
   const r=(size-stroke)/2, c=2*Math.PI*r;
@@ -299,7 +302,7 @@ function renderHome(){
         <div class="emoji">${r.emoji}</div>
         <div class="ring">${ring(pct)}<span>${Math.round(pct*100)}%</span></div>
         <h2>${esc(r.name)}</h2>
-        <p>${r.exercises.length} exercises · ${cfg.sets} sets · ${cfg.rest}s rest</p>
+        <p>${r.exercises.length} exercises · ${total(k)} sets · ${cfg.rest}s rest</p>
         <p style="margin-top:14px;opacity:.8">${lastDone(k)}</p>
         <div class="badge">${pct>=1?"✓ Complete":pct>0?"Continue →":"Start →"}</div>
       </button>`}).join("")}
@@ -329,8 +332,8 @@ function closeWorkout(fromPop){
 }
 window.addEventListener("popstate",()=>{ if(wkey) closeWorkout(true); });
 
-const firstOpen = d => { for(let s=0;s<cfg.sets;s++) if(!d[s]) return s; return cfg.sets; };
-function nextOpenEx(){ const n=exs(wkey).length; for(let k=1;k<=n;k++){ const i=(focus+k)%n; if(setsDone(wkey,i)<cfg.sets) return i; } return focus; }
+const firstOpen = (d,n=NS(wkey,focus)) => { for(let s=0;s<n;s++) if(!d[s]) return s; return n; };
+function nextOpenEx(){ const n=exs(wkey).length; for(let k=1;k<=n;k++){ const i=(focus+k)%n; if(setsDone(wkey,i)<NS(wkey,i)) return i; } return focus; }
 
 function renderWorkout(){
   const key=wkey, r=cfg.routines[key], p=P(key);
@@ -346,9 +349,9 @@ function renderWorkout(){
     body = `<div class="hero">
       <div class="k">Exercise ${focus+1} of ${r.exercises.length}</div>
       <h2>${esc(ex.name)}</h2>
-      <div><button class="wchip ${fmtW(getW(key,ex))?"":"wempty"}" id="w-weight">🏋️ ${fmtW(getW(key,ex))||"Add weight"}</button>${ex.note?`<span class="note" style="margin:4px 3px 0">${esc(ex.note)}</span>`:""}</div>
-      <div class="dots">${Array.from({length:cfg.sets},(_,s)=>`<button class="dot ${d[s]?"done":""} ${s===f?"cur":""}" data-s="${s}" aria-label="Set ${s+1}">${d[s]?"✓":s+1}</button>`).join("")}</div>
-      ${f<cfg.sets?`<button class="cta" id="w-do">${ex.hold?`Start ${ex.hold}s hold${ex.sides?" · each leg":""} · set ${f+1}`:`Complete set ${f+1}`}</button>`
+      <div><button class="wchip ${fmtW(getW(key,ex))?"":"wempty"}" id="w-weight">🏋️ ${fmtW(getW(key,ex))||"Add weight"} · ${NS(key,focus)} sets ✎</button>${ex.note?`<span class="note" style="margin:4px 3px 0">${esc(ex.note)}</span>`:""}</div>
+      <div class="dots">${Array.from({length:NS(key,focus)},(_,s)=>`<button class="dot ${d[s]?"done":""} ${s===f?"cur":""}" data-s="${s}" aria-label="Set ${s+1}">${d[s]?"✓":s+1}</button>`).join("")}</div>
+      ${f<NS(key,focus)?`<button class="cta" id="w-do">${ex.hold?`Start ${ex.hold}s hold${ex.sides?" · each leg":""} · set ${f+1}`:`Complete set ${f+1}`}</button>`
                   :`<button class="cta sage" id="w-next">Next exercise →</button>`}
     </div>`;
   }
@@ -361,9 +364,9 @@ function renderWorkout(){
     <div class="section-h">All exercises</div>
     <div class="list">${r.exercises.map((ex,i)=>{
       const n=setsDone(key,i), d=p.done[i]||[];
-      return `<button class="row ${n>=cfg.sets?"complete":""} ${i===focus&&!finished?"active":""}" data-i="${i}">
-        <span class="num">${n>=cfg.sets?"✓":i+1}</span><span class="t">${esc(ex.name)}${ex.note?`<small>${esc(ex.note)}</small>`:""}</span>${fmtW(getW(key,ex))?`<span class="w">${fmtW(getW(key,ex))}</span>`:""}
-        <span class="mini">${Array.from({length:cfg.sets},(_,s)=>`<i class="${d[s]?"d":""}"></i>`).join("")}</span></button>`}).join("")}
+      return `<button class="row ${n>=NS(key,i)?"complete":""} ${i===focus&&!finished?"active":""}" data-i="${i}">
+        <span class="num">${n>=NS(key,i)?"✓":i+1}</span><span class="t">${esc(ex.name)}${ex.note?`<small>${esc(ex.note)}</small>`:""}</span>${fmtW(getW(key,ex))?`<span class="w">${fmtW(getW(key,ex))}</span>`:""}
+        <span class="mini">${Array.from({length:NS(key,i)},(_,s)=>`<i class="${d[s]?"d":""}"></i>`).join("")}</span></button>`}).join("")}
     </div>
     <button class="danger" id="w-reset" style="text-align:center;margin-top:16px">Reset today's workout</button>`;
 
@@ -393,8 +396,8 @@ function completeSet(s){
   }
   const r=cfg.routines[key];
   let next;
-  if(setsDone(key,focus)>=cfg.sets){ focus=nextOpenEx(); next=`Up next<b>${esc(r.exercises[focus].name)}</b>`; }
-  else next=`Next up<b>Set ${firstOpen(d)+1} of ${cfg.sets}</b>`;
+  if(setsDone(key,focus)>=NS(key,focus)){ focus=nextOpenEx(); next=`Up next<b>${esc(r.exercises[focus].name)}</b>`; }
+  else next=`Next up<b>Set ${firstOpen(d)+1} of ${NS(key,focus)}</b>`;
   renderWorkout();
   startRest(cfg.rest, next);
 }
@@ -412,7 +415,7 @@ function runTimer({sec,label,next,cls="",skip="Skip",add=true,end=null}){
 }
 function startRest(sec,next){ runTimer({sec,label:"Rest",next}); }
 function startHold(sec,s){
-  const ex=cfg.routines[wkey].exercises[focus], name=esc(ex.name), setLbl=`<b>${name}</b>Set ${s+1} of ${cfg.sets}`;
+  const ex=cfg.routines[wkey].exercises[focus], name=esc(ex.name), setLbl=`<b>${name}</b>Set ${s+1} of ${NS(wkey,focus)}`;
   const beepGo=()=>{ if(cfg.sound&&actx) tone(actx.currentTime,660,.2); if(cfg.vibrate&&navigator.vibrate) navigator.vibrate(80); };
   const finish=()=>{ stopRest(true); completeSet(s); };
   const hold=(label,end)=>()=>{ beepGo(); runTimer({sec,label,next:setLbl,cls:"hold",skip:"Done",add:false,end}); };
@@ -481,7 +484,7 @@ function renderSettings(){
     <div class="large-title">Settings</div><div class="caption">Changes save automatically</div>
     <div class="section-h">Workout</div>
     <div class="list">
-      <div class="field">Sets per exercise<div class="stepper"><button data-st="sets" data-v="-1">−</button><span>${cfg.sets}</span><button data-st="sets" data-v="1">+</button></div></div>
+      <div class="field">Default sets<div class="stepper"><button data-st="sets" data-v="-1">−</button><span>${cfg.sets}</span><button data-st="sets" data-v="1">+</button></div></div>
       <div class="field">Rest between sets<div class="stepper"><button data-st="rest" data-v="-5">−</button><span>${cfg.rest}s</span><button data-st="rest" data-v="5">+</button></div></div>
       <div class="field">Sound<button class="switch ${cfg.sound?"on":""}" data-sw="sound"></button></div>
       <div class="field">Vibration<button class="switch ${cfg.vibrate?"on":""}" data-sw="vibrate"></button></div>
@@ -527,24 +530,26 @@ function renderSettings(){
 }
 
 /* ================= weight sheet ================= */
-let wsTarget=null, wsBW=false;
+let wsTarget=null, wsBW=false, wsSets=4;
 function openWeight(rk,ex){
   wsTarget=wKey(rk,ex); const w=weights[wsTarget];
-  wsBW = w==="BW";
+  wsBW = w==="BW"; wsSets = setsMap[wsTarget]>0 ? setsMap[wsTarget] : cfg.sets;
   $("ws-title").textContent=ex.name;
   $("ws-val").value = typeof w==="number" ? w : "";
   syncWS(); $("wsheet").classList.add("in");
 }
-function syncWS(){ $("ws-bw").classList.toggle("on",wsBW); $("ws-big").classList.toggle("bw",wsBW); }
+function syncWS(){ $("ws-sets").textContent=wsSets; $("ws-bw").classList.toggle("on",wsBW); $("ws-big").classList.toggle("bw",wsBW); }
 const closeWS=()=>$("wsheet").classList.remove("in");
 const stepW=d=>{ const v=Math.max(0,(parseFloat($("ws-val").value)||0)+d); $("ws-val").value=Math.round(v*10)/10; };
 $("ws-minus").onclick=()=>stepW(-2.5); $("ws-plus").onclick=()=>stepW(2.5);
+$("ws-sm").onclick=()=>{ wsSets=Math.max(1,wsSets-1); syncWS(); }; $("ws-sp").onclick=()=>{ wsSets=Math.min(10,wsSets+1); syncWS(); };
 $("ws-bw").onclick=()=>{ wsBW=!wsBW; syncWS(); };
 $("ws-scrim").onclick=closeWS;
 $("ws-save").onclick=()=>{
   const v=parseFloat($("ws-val").value);
   if(wsBW) weights[wsTarget]="BW"; else weights[wsTarget]=isNaN(v)?"":v;
-  save(K.w,weights); closeWS(); if(wkey) renderWorkout(); toast("Weight saved");
+  if(wsSets===cfg.sets) delete setsMap[wsTarget]; else setsMap[wsTarget]=wsSets; save(K.s,setsMap);
+  save(K.w,weights); closeWS(); if(wkey) renderWorkout(); toast("Saved");
 };
 
 renderHome();
